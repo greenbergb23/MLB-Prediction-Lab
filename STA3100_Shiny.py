@@ -7280,86 +7280,6 @@ POSTSEASON_FEATURE_LABELS = {
 }
 
 
-# ============================================================
-# POSTSEASON METRIC DIRECTION
-# ============================================================
-# These directions are used ONLY for the matchup comparison table.
-# They do not change the trained model or any postseason probability.
-#
-# True  = higher raw value is the favorable baseball edge.
-# False = lower raw value is the favorable baseball edge.
-POSTSEASON_HIGHER_IS_BETTER = {
-    "runs_per_game": True,
-    "AVG": True,
-    "OBP": True,
-    "SLG": True,
-    "ISO": True,
-    "HR_rate": True,
-    "BB_rate": True,
-    "SO_rate": False,
-    "ERA": False,
-    "WHIP": False,
-    "K_per_9": True,
-    "BB_per_9": False,
-    "HR_per_9": False,
-    "run_diff_per_game": True,
-    "win_pct": True,
-}
-
-
-def postseason_metric_edge(
-    feature,
-    team_a,
-    team_b
-):
-    """
-    Return the team with the favorable raw-stat edge for a metric.
-
-    This is intentionally separate from model contribution. The model
-    contribution can have a counterintuitive sign because of learned
-    coefficients and feature correlations, while this helper answers the
-    simpler question shown in the table: which team has the better value
-    for this baseball metric?
-    """
-
-    value_a = pd.to_numeric(
-        team_a.get(feature, np.nan),
-        errors="coerce",
-    )
-
-    value_b = pd.to_numeric(
-        team_b.get(feature, np.nan),
-        errors="coerce",
-    )
-
-    if pd.isna(value_a) or pd.isna(value_b):
-        return "N/A"
-
-    # Avoid declaring an edge for effectively identical displayed values.
-    if np.isclose(
-        float(value_a),
-        float(value_b),
-        rtol=1e-9,
-        atol=1e-12,
-    ):
-        return "EVEN"
-
-    higher_is_better = POSTSEASON_HIGHER_IS_BETTER.get(
-        feature,
-        True,
-    )
-
-    if higher_is_better:
-        winner = team_a if value_a > value_b else team_b
-    else:
-        winner = team_a if value_a < value_b else team_b
-
-    return winner.get(
-        "teamID",
-        "A" if winner is team_a else "B",
-    )
-
-
 def matchup_feature_contributions(
     team_a,
     team_b,
@@ -8303,14 +8223,36 @@ def make_matchup_analysis(
 
     for feature in postseason_features:
 
-        # The table shows the favorable RAW-STAT edge, not the
-        # signed logistic-regression contribution. Model contribution
-        # differences remain available in the bar section below.
-        edge = postseason_metric_edge(
-            feature,
-            team_a,
-            team_b,
+        difference = float(
+            contribution_lookup
+            .get(
+                feature,
+                {}
+            )
+            .get(
+                "difference",
+                0
+            )
         )
+
+
+        if difference > 0:
+
+            edge = team_a.get(
+                "teamID",
+                "A"
+            )
+
+        elif difference < 0:
+
+            edge = team_b.get(
+                "teamID",
+                "B"
+            )
+
+        else:
+
+            edge = "EVEN"
 
 
         feature_rows.append(
@@ -8584,7 +8526,7 @@ def make_matchup_analysis(
             ),
 
             ui.div(
-                "METRIC EDGE"
+                "MODEL EDGE"
             ),
 
             class_="analysis-feature-header"
@@ -9360,7 +9302,14 @@ def postseason_server(
                     class_="bracket-main-title"
                 ),
 
-                
+                ui.div(
+                    (
+                        "AL flows toward the World Series "
+                        "from left to right. NL is mirrored "
+                        "and flows from right to left."
+                    ),
+                    class_="bracket-subtitle"
+                ),
 
                 class_="bracket-header"
             ),
@@ -12804,6 +12753,21 @@ body {
     }
 }
 
+.copyright-footer {
+    margin-top: 32px;
+    padding: 18px 20px 24px 20px;
+    border-top: 1px solid rgba(128, 128, 128, 0.28);
+    text-align: center;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    opacity: 0.78;
+}
+
+.copyright-footer p {
+    margin: 4px 0;
+}
+
+
 """
 
 
@@ -12867,6 +12831,34 @@ app_ui = ui.page_fluid(
 
         id="main_module_tab",
     ),
+
+    ui.div(
+        ui.p(
+            ui.tags.strong(
+                "© 2026 Brett Greenberg. "
+            ),
+            (
+                "Original analysis, visualizations, and application design "
+                "by the author unless otherwise noted."
+            ),
+        ),
+        ui.p(
+            (
+                "Steamer projection data courtesy of FanGraphs. "
+                "Steamer projections are created by Jared Cross, "
+                "Peter Rosenbloom, and Dash Davidson."
+            ),
+        ),
+        ui.p(
+            (
+                "Player images, headshots, team marks, league marks, and other "
+                "third-party images or trademarks remain the property of their "
+                "respective rights holders and are used here for educational and "
+                "non-commercial analytical purposes."
+            ),
+        ),
+        class_="copyright-footer",
+    ),
 )
 
 
@@ -12891,6 +12883,7 @@ def server(
     postseason_server(
         "postseason"
     )
+
 
 # ============================================================
 # APP
